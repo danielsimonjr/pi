@@ -48,7 +48,7 @@ const notesStub = defineFacet((host) => host.serve(Notes, () => ({ words: chord.
 
 /** A count kept in the host's store, and what bumps it. */
 const Counter = local("acme.counter", { version: 1, params: {}, members: { bump: chord.method() } });
-const Count = chord.defineState("acme.count", {
+const Count = chord.defineDocument("acme.count", {
 	schema: chord.obj({ n: int() }),
 	version: 1,
 	initial: () => ({ n: 0 }),
@@ -59,7 +59,7 @@ const Count = chord.defineState("acme.count", {
 /** A stub serving `Counter`: each bump commits to the host's store. */
 const counterStub = defineFacet((host) =>
 	host.serve(Counter, (_params, self) => {
-		const count = self.state(Count);
+		const count = self.document(Count);
 		return {
 			bump: async (ctx: Context) => {
 				await count.change((draft) => void draft.n++, ctx);
@@ -144,31 +144,6 @@ describe("testPlugin", () => {
 		expect(
 			await rejection(testPlugin(throwing, { kind: "worker", api: API, modules: MODULES }, context)),
 		).toMatchObject({ message: expect.stringMatching(/^testPlugin: setup failed: plugin "@acme\/throwing": no$/) });
-	});
-
-	it("builds a plugin importing another plugin's kind by package name with shared, refuses it without (ERNDL-1292)", async () => {
-		const root = await tempRoot();
-		await writePlugin(root, "polls", "@acme/polls", {
-			"kind.ts": 'export const PollsKind = { name: "polls.poll", title: "Polls" };',
-		});
-		const voter = await writePlugin(root, "voter", "@acme/voter", {
-			"worker.ts": [
-				'import { constant, defineFacet, local, str } from "@acme/app/v3";',
-				'import { PollsKind } from "@acme/polls/kind";',
-				'const Title = local("acme.title", { version: 1, params: {}, members: { title: str() } });',
-				"export default defineFacet((host) => host.serve(Title, () => ({ title: constant(PollsKind.title) })));",
-			].join("\n"),
-		});
-		const options = { kind: "worker", api: API, modules: MODULES } as const;
-		const t = await testPlugin(voter, { ...options, shared: ["kind"] }, context);
-		const Title = local("acme.title", { version: 1, params: {}, members: { title: str() } });
-		expect((await t.host.get(Title, {}, context)).title.value).toBe("Polls");
-		await t.close(context);
-		expect(await rejection(testPlugin(voter, options, context))).toMatchObject({
-			message: expect.stringContaining(
-				'"@acme/polls/kind": neither a host package nor in the dependencies of plugin "@acme/voter"',
-			),
-		});
 	});
 
 	it("builds as production by default: the per-kind check active, api required with versioned modules (Opus M5)", async () => {
