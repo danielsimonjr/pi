@@ -643,7 +643,7 @@ export {
 	type SummaryFieldRef,
 } from "../../../plugins/things/summary.ts";
 export { ThingPlace } from "../../../plugins/things/thing-place.ts";
-export { Pi, Plain, StarterThing, Workspace, type WorkspaceKind } from "../../../plugins/things/workspace.ts";
+export { Pi, Workspace, type WorkspaceKind } from "../../../plugins/things/workspace.ts";
 export {
 	LINK_PROTOCOL,
 	P4Principal,
@@ -864,6 +864,7 @@ export {
 // The built-in providers' pi-ai ids and names, in `BUILT_IN_MODEL_PROVIDERS`' order, and the one maker of their
 // `ProviderTypeId` (the login import maps a found key's provider to its kind).
 export { BUILT_IN_PROVIDERS, providerTypeOf } from "../../../plugins/providers/kinds.ts";
+
 export { FileVaultKind, VaultV1 } from "../../../plugins/secrets/contract.ts";
 // The sessions plugin's shared names (target §9, §20): the agent thing, the session workspace kind, its summary and its
 // readers' read mark, the session defaults, a conversation's run, where a session starts, the nullable choices, who has
