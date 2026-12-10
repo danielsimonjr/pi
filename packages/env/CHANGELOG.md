@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-09
+
 ### Breaking Changes
 
 - `Transport.close` returns `void | Promise<void>`: a transport whose close returns another value (such as `() => socket.end()`) needs a block body.

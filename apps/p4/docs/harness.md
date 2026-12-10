@@ -221,7 +221,9 @@ with a note after it.
   (`pi.notes.notes` reads `pi__notes__notes`, the tool `pi__notes__notes__add`; scripts may also write
   `tools.pi.notes.notes.add(...)`). A part's own tools behind code mode carry their full name under the form
   (`pi__providers__model_provider__models`); direct tools keep theirs; other always-installed tools are
-  `<noun>__<verb>` ([names.md](names.md)). A name that fails the harness's checks is left out and reported once; the
+  `<noun>__<verb>` ([names.md](names.md)). The one exception: a part's tool in a namespace of its own (Durable's
+  `ToolRegistration.namespace`) is named under that namespace, which must be an MCP server's: the MCP server kind's
+  tools are named as pi names them, `mcp__<server>__<tool>` in `mcp__<server>`. A name that fails the harness's checks is left out and reported once; the
   first extension with a tool name keeps it. Many actions: one tool per verb, never a flag parameter.
 - **Ids** come from `pi__things__workspace__things`, `__workspaces` or a make's answer; each description names the
   source of every id it takes (the table above).
@@ -331,7 +333,10 @@ word errors so they say the fix (`invalid(...)`).
 
 `providers` and `env` come from the providers plugin (`plugins/providers/worker.ts`) and the environments plugin
 (`plugins/environments/worker.ts`); who chooses is in [sessions.md](sessions.md#models-and-locations). A secret's
-value never reaches the worker; a login gives it request auth, in memory, for model requests only.
+value never reaches the worker; a login gives it request auth, in memory, for model requests only. A program with
+plain pipes (a stdio MCP server) starts where the agents work through `MachineProcesses` (`/v1/worker`):
+`start(env, options, ctx)` with an environment `OpenHarness.env` just gave; the environments plugin refuses one it did
+not give and a machine that lost Work since (target §7).
 
 ### Making as the agent
 

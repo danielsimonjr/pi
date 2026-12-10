@@ -138,13 +138,47 @@ change, never per token; the streaming answer and queued
 inputs are a live tail. Another plugin draws its own entry kind with `entryRenderer(self, Entry, Render)` and its tool's
 card with `toolCard(self, name, card)`.
 
+**The rows** (`rows.ts`): an answer's text is an `answer` row (Markdown, its foot once final); a run of the agent's work
+between two texts, its tool calls and every answer's thinking, is one `activity` row, the run's line on Elanor's
+`Ticker` (`rows/activity-row.tsx`, p3's activity wheel): while the agent works each step rolls in as it happens, the
+newest in the present tense from its card (`running`, else `describe`), the newest thought below the line
+(`Ticker.Detail`); once over, a summary from the cards' `summary` ("Thought" for a run of only thinking) with its step
+count, the run's time and a chevron at its end. Pressed, the line opens the run's steps (`call` and `thought` rows)
+below it; an opened run is kept by its first step (`stepId`), never by its row's key, which follows the row before it.
+The streaming answer's row comes with its first words. An answer of only thinking has no answer row: its run's line
+reports it shown (`answeredAt`), as the read mark counts it an answer. Where the conversation changed, a `marker` row
+(Elanor's `Marker`): between rules for the context (compacted, handed off, begun anew), at the start for a stop.
+
+A run's line and a compaction's marker are each one element from their live start to their committed end (Elanor: else
+the line doesn't roll and the end isn't announced): both are keyed by the row before them, an open run's step rows left
+out (`afterKey`, `lastIndex`: opening a run re-keys nothing after it), so the live tail's `working` row ("Working…"
+before the first step, a thought streaming) and `compacting` row ("Compacting context…") carry the key their committed
+row takes. While the agent works, the last committed activity (its step rows left out) is its run's line (`goingRow`,
+`RunState`): `going`, showing the streaming answer's steps before its text itself, until that answer has words, which
+end the run (`answered`: quiet, its summary); a run ended by an answer of only thinking stays settled. The line rolls
+only for what its element saw happen: a conversation opened again mounts every line at its newest item. Ticker and
+Marker announce themselves (a run's line as it starts and ends, a compaction as it starts and ends), so the transcript
+is a named region, never a live region (`role="log"` would have them read twice).
+
 **Components** (`/v1/web` tokens, swappable one by one):
 - `Transcript { session, conversation, onShown?, onQuote? }`: the rows only. No Read: it says so.
 - `SessionComposer { session, conversation, ref? }`: the field wired to `submit` and `abort`, `ModelPicker` over A
   in its footer (the ghost look; plain text without Configure), and `check` over the mentions plugin's `Mentions` (held
   beside the feed: the same worker, never a start of its own). Renders nothing without Send. A pick and a send go out
   at once, unordered: a send right after a pick may go to the previous model. No model to answer (none offered here,
-  or the choice no longer offered: `useModelNotice`) is said above the field.
+  or the choice no longer offered: `useModelNotice`) is said above the field. At the footer's end the conversation's
+  figures (`ConversationFigures`, `figures.tsx`), always there: how full the context is (Elanor's `Meter` and
+  "9.3K/128K" against the chosen model's `contextWindow`; a narrow composer leaves "/128K" out), the newest request's
+  cache hit rate ("CH 99%") and what the conversation cost in whole dollars ("$0", "<$1", "$12"); empty before the
+  first answer ("0/128K", "CH –", "$0"), a skeleton while one loads. Each opens an Elanor `Popover` with the figure in
+  detail (a bar of its parts, a row per part). They are derived on the page from committed state only
+  (`conversation-figures.ts`), so they render once per commit, never per token: the context's size as Durable's
+  `estimateContext` measures it (the newest answer's `usage` after the newest compaction, plus pi-ai's estimate of
+  what came after it, counted on the page, a mention's emptied expansion as the size it held), the cache split and the
+  last answer's cost from the newest answer's `usage` (also across a compaction), the conversation's spend from its
+  ledger `docs["pi.usage"]` (Durable's `UsageState`; this conversation's own, not its subagents'). The context's split
+  into system prompt and tools (p3 has it) needs estimates only the worker can make (the prompt sections and tool
+  definitions a request sends): not shown.
 - `Composer`: the field alone, its parts from `ComposerParts` (buttons beside Send and below, completions at their
   triggers; target §18). Its `draft` key (`<session>/<conversation>`) keeps the draft per person and device across page
   loads; a stored draft the chips' schema refuses (an older shape) is dropped. `state` (`{ text, live }`) is a warning
@@ -189,7 +223,9 @@ the mentions plugin's `Expansion`: `AgentConversation.submit` hands `SessionHarn
 are mentions), which the harness calls after its one `ready` with the send's deadline. They are placed after the said
 text; the input stores each one's place in the said text, block count
 and outcome. The feed empties the expansion blocks in place (a window of inputs carries none of a file's text; every
-block keeps its index), and the user row draws a chip per stored mention from its place, never from the words.
+block keeps its index), each saying what it held, never the text (`emptied`: a text's characters, or an image), so the
+composer's context figure counts what the model was sent; the user row draws a chip per stored mention from its place,
+never from the words.
 
 ### Who is here
 
@@ -247,7 +283,9 @@ held, and a refusal with message key `markBelow` is done (the transcript's `mark
 - **One follow per conversation** on the worker, shared by all readers; no linger, so a worker with no reader idles out.
 - **Images travel as references**, their bytes loaded when a row draws them.
 - **Rows are rebuilt per commit, not per token;** a new entry renders only its row
-  (`transcript/test/transcript-view.test.ts` counts renders: "a new entry renders only its row").
+  (`transcript/test/transcript-view.test.ts` counts renders: "a new entry renders only its row"). A run's line renders
+  when a step comes or a call's status changes; a streamed token renders only the thought below it ("a run's line: a
+  new step renders only the line, a streamed thought only its Detail").
 
 ## Footguns
 
@@ -312,7 +350,10 @@ Paths under `apps/p4/plugins/`.
 - `AgentConversation` and one follow for many readers: `sessions/contract.ts` (`AgentConversation`),
   `sessions/agent-conversation.ts` (`Followed`, `serveAgentConversation`).
 - The page model and rows: `transcript/conversation-model.ts` (`ConversationModel`), `transcript/live-store.ts`
-  (`LiveStore`), `transcript/rows.ts` (`committedRows`, `Activity`), `transcript/row-cache.ts` (`RowCache`).
+  (`LiveStore`), `transcript/rows.ts` (`committedRows`, `Activity`, `tailRows`), `transcript/row-cache.ts`
+  (`RowCache`); a run's line, `transcript/rows/activity-row.tsx`.
+- Figures from committed state: `transcript/conversation-figures.ts` (`conversationFigures`), drawn by
+  `transcript/figures.tsx` (`ConversationFigures`).
 - Extension points: `transcript/contract.web.ts` (`entryRenderer`, `toolCard`, `SessionParts`, `composerPart`); the
   smallest card: `transcript/codemode-card.ts`.
 - Read marks: `transcript/shown.ts` (`ShownTracker`), `transcript/session-view.tsx` (`useMarkRead`),
@@ -322,7 +363,7 @@ Paths under `apps/p4/plugins/`.
 
 - `sessions/reporter.ts` (`modelOf`): `pi.agent` read through a structural cast; use Durable's `AgentDoc`.
 - `sessions/holding.ts`, `transcript/list/virtual-list.tsx`: correct but dense; read to
-  understand, don't imitate. `transcript/stand-ins/` (Markdown, Marker, Ticker) waits for Elanor components.
+  understand, don't imitate. `transcript/stand-ins/markdown.tsx` waits for Elanor's Markdown.
 
 ## Planned (target-api §9, §20)
 
