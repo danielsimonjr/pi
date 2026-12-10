@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -34,6 +34,16 @@ async function startError(connection: Connection): Promise<Error> {
 		throw error;
 	}
 	throw new Error("The start did not fail");
+}
+
+/** Whether no process has this id anymore: signal 0 only tests for it, on Windows too. */
+function isGone(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+		return false;
+	} catch (error) {
+		return (error as NodeJS.ErrnoException).code === "ESRCH";
+	}
 }
 
 /**
@@ -227,20 +237,26 @@ describe("Connection of a ready daemon", () => {
 describe("Connection close", () => {
 	it("resolves once the daemon's process exited", async () => {
 		const directory = mkdtempSync(join(tmpdir(), "pi-env-close-"));
-		const started = join(directory, "started");
-		const exited = join(directory, "exited");
+		const pidFile = join(directory, "pid");
 		try {
-			// A daemon that never says hello and takes a moment to exit when stopped.
+			// A daemon that never says hello and tells its process id. Where a signal handler runs (not on Windows, where
+			// `kill` ends the process at once), it takes a moment to exit when stopped, so a `close` that does not wait
+			// finds the process still there.
 			const connection = connect(`
 const { writeFileSync } = require("node:fs");
-process.on("SIGTERM", () => setTimeout(() => { writeFileSync(${JSON.stringify(exited)}, ""); process.exit(0); }, 300));
-writeFileSync(${JSON.stringify(started)}, "");
+process.on("SIGTERM", () => setTimeout(() => process.exit(0), 300));
+writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
 setInterval(() => {}, 1000);
 `);
 			const starting = connection.info().catch((error: unknown) => error);
-			while (!existsSync(started)) await new Promise((resolve) => setTimeout(resolve, 10));
+			let pid = Number.NaN;
+			// The file exists before its content is written.
+			while (Number.isNaN(pid)) {
+				await new Promise((resolve) => setTimeout(resolve, 10));
+				if (existsSync(pidFile)) pid = Number.parseInt(readFileSync(pidFile, "utf8"), 10);
+			}
 			await connection.close();
-			expect(existsSync(exited)).toBe(true);
+			expect(isGone(pid)).toBe(true);
 			expect((await starting) instanceof RemoteError).toBe(true);
 		} finally {
 			rmSync(directory, { recursive: true, force: true });
